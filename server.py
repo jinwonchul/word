@@ -6,6 +6,7 @@ The Unsplash logic is in api/_unsplash.py, shared with the Vercel functions
 api/photos.py and api/track.py. The Access Key is read from .env and is never
 sent to the browser.
 
+  GET  /api/config               -> Supabase URL + publishable key for the page (from .env)
   GET  /api/photos?word=agenda   -> photo candidates for a word (from data/unsplash.json)
   POST /api/track  {word, id}    -> tells Unsplash a photo was chosen (download_location)
 
@@ -21,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "api"))
+import _config  # noqa: E402
 import _unsplash as u  # noqa: E402
 
 FILES = {"/": "index.html", "/index.html": "index.html"}
@@ -39,6 +41,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
+        if url.path == "/api/config":
+            code, out = _config.public_config()
+            return self.send(code, out)
         if url.path == "/api/photos":
             word = urllib.parse.parse_qs(url.query).get("word", [""])[0]
             code, out, cache = u.photos_response(word)

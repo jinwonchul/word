@@ -25,7 +25,7 @@ def slug(word: str) -> str:
 
 def load_words():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    block = html[html.index("const W=[") : html.index("].map(")]
+    block = html[html.index("const LOCAL_W=[") : html.index("].map(")]
     rows = [json.loads(line.rstrip(",")) for line in block.splitlines() if line.startswith('["')]
     if len(rows) != 50:
         raise SystemExit(f"expected 50 words, found {len(rows)}")

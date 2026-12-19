@@ -21,6 +21,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Libre Frankl
 header .wrap{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
 h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0;font-weight:800}
 header p{margin:8px 0 0;color:var(--soft);max-width:60ch}
+header p.src{font-size:14px;color:var(--teal);font-weight:600}
+header p.src.bad{color:var(--claret)}
 .prog{min-width:220px;flex:1 1 220px;max-width:360px}
 .prog b{font-size:28px;font-weight:800;color:var(--teal)}
 .bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin-top:6px}
@@ -120,9 +122,10 @@ footer{color:var(--soft);font-size:14px}
   <div>
     <h1>비즈니스 영단어 50</h1>
     <p>회의, 이메일, 재무, 프로젝트, 협상에서 매일 쓰는 단어를 카드로 외우고 퀴즈로 확인하세요.</p>
+    <p class="src" id="src" role="status">단어를 불러오는 중…</p>
   </div>
   <div class="prog" aria-live="polite">
-    <div><b id="knownN">0</b> / 50 단어 외움</div>
+    <div><b id="knownN">0</b> / <span id="totalN">50</span> 단어 외움</div>
     <div class="bar"><i id="knownBar"></i></div>
   </div>
 </div></header>
@@ -207,7 +210,8 @@ footer{color:var(--soft);font-size:14px}
 
 <script>
 {
-const W=[
+/* Built-in copy of the words: shown only when Supabase can't be read, with a notice saying so. */
+const LOCAL_W=[
 ["agenda","n.","안건, 의제","Let's go over today's agenda before we start.","시작하기 전에 오늘 안건을 살펴봅시다.","회의"],
 ["minutes","n.","회의록","Could you take the minutes for this meeting?","이번 회의록을 작성해 주시겠어요?","회의"],
 ["attendee","n.","참석자","Please send the slides to all attendees.","모든 참석자에게 슬라이드를 보내 주세요.","회의"],
@@ -259,6 +263,7 @@ const W=[
 ["clause","n.","(계약서의) 조항","Please check the cancellation clause.","해지 조항을 확인해 주세요.","협상·계약"],
 ["sign off","v.","승인하다, 결재하다","The director needs to sign off on the budget.","이사님이 예산을 승인해야 합니다.","협상·계약"]
 ].map(([w,p,m,e,k,c],i)=>({id:i,w,p,m,e,k,c}));
+let W=LOCAL_W;
 const CATS=["회의","이메일","재무","프로젝트","협상·계약"];
 const $=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -275,10 +280,10 @@ const hl=(s,w)=>{const base=w.split(' ')[0].replace(/e$/,'');return esc(s).repla
 function save(){store.set('known',[...known]);store.set('cat',S.cat);store.set('hide',S.hide);window.claude?.hot?.snapshot?.(()=>({pos:S.pos,order:S.order,flip:S.flip,quiz:S.quiz}))}
 
 function chips(){
-  $('chips').innerHTML=['all',...CATS].map(c=>`<button data-c="${c}" aria-pressed="${S.cat===c}">${c==='all'?'전체 50':c}</button>`).join('');
+  $('chips').innerHTML=['all',...CATS].map(c=>`<button data-c="${c}" aria-pressed="${S.cat===c}">${c==='all'?'전체 '+W.length:c}</button>`).join('');
 }
 function progress(){
-  $('knownN').textContent=known.size;$('knownBar').style.width=known.size/50*100+'%';
+  $('knownN').textContent=known.size;$('totalN').textContent=W.length;$('knownBar').style.width=Math.min(100,known.size/W.length*100)+'%';
   $('cats').innerHTML=CATS.map(c=>{const t=W.filter(x=>x.c===c),k=t.filter(x=>known.has(x.w)).length;return `<li class="cat"><span>${c}</span><div class="bar"><i style="width:${k/t.length*100}%"></i></div><span>${k}/${t.length}</span></li>`}).join('');
 }
 function card(){
@@ -400,7 +405,29 @@ addEventListener('hashchange',route);
 addEventListener('claude:export',e=>e.detail.setRows('#rows',W.map(x=>({'단어':x.w,'품사':x.p,'뜻':x.m,'분야':x.c,'예문':x.e,'해석':x.k,'외움':known.has(x.w)?'예':'아니오'}))));
 
 const start=d=>{d=d||{};if(typeof d.pos==='number')S.pos=d.pos;if(Array.isArray(d.order))S.order=d.order;S.flip=!!d.flip;if(d.quiz)S.quiz=d.quiz;render();route()};
-window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+/* Words come from the Supabase words table. /api/config gives the Project URL and publishable key. */
+async function loadWords(){
+  const src=$('src');
+  try{
+    const cr=await fetch('api/config',{cache:'no-store'});
+    const cfg=await cr.json().catch(()=>({}));
+    if(!cr.ok||!cfg.supabaseUrl||!cfg.supabaseKey)throw new Error(cfg.detail||`설정을 받지 못했어요 (HTTP ${cr.status})`);
+    const r=await fetch(`${cfg.supabaseUrl}/rest/v1/words?select=word,part_of_speech,meaning_ko,example_en,example_ko,category,sort_order&order=sort_order.asc`,
+      {headers:{apikey:cfg.supabaseKey},signal:AbortSignal.timeout?.(10000)});
+    if(!r.ok)throw new Error(`Supabase 응답 ${r.status}: ${(await r.text()).slice(0,120)}`);
+    const rows=await r.json();
+    if(!Array.isArray(rows)||!rows.length)throw new Error('words 표에 단어가 없어요');
+    W=rows.map((x,i)=>({id:i,w:x.word,p:x.part_of_speech,m:x.meaning_ko,e:x.example_en,k:x.example_ko,c:x.category}));
+    src.className='src';src.textContent=`단어 출처: Supabase words 표 · ${W.length}개`;
+    window.wordSource={from:'supabase',count:W.length};
+  }catch(e){
+    W=LOCAL_W;
+    src.className='src bad';
+    src.textContent=`Supabase에서 단어를 불러오지 못했어요 (${e.message||e}). 지금은 페이지에 들어 있는 기본 단어 ${W.length}개를 보여 주고 있어요.`;
+    window.wordSource={from:'built-in',error:String(e.message||e)};
+  }
+}
+loadWords().then(()=>{window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{})});
 }
 </script>
 </body>
