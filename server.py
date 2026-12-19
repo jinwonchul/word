@@ -83,6 +83,27 @@ PHOTO_WORDS = {
     "clause": "legal document",
     "sign off": "signing approval document",
 }
+# Default photo per word, picked by hand from that word's cached search results
+# (ids from cache/unsplash.json). A word not listed, or whose id is gone, uses its first unused result.
+PREFERRED = {
+    "agenda": "GWe0dlVD9e0", "minutes": "uwpo02K55zw", "attendee": "EVgsAbL51Rk",
+    "postpone": "bwOAixLG0uc", "adjourn": "gdCwuKCuJWY", "consensus": "KdeqA3aTnBY",
+    "brainstorm": "26MJGnCM0Wc", "action item": "fXlL5I0IvK0", "wrap up": "rtD_lcsN6_U",
+    "follow up": "WEDDt-u3q3o", "attach": "kUqqaRjJuw0", "regarding": "Hcfwew744z4",
+    "clarify": "5Q07sS54D0Q", "acknowledge": "MhqUBTxQ3Hw", "forward": "HyyHIYz_l0A",
+    "inquiry": "wnpf3Q5pkXA", "prompt": "VwqMTcsb0Tg", "confirm": "gzC-fUpvUGY",
+    "notify": "mw6Onwg4frY", "reschedule": "FoKO4DpXamQ", "budget": "5AmcgCr8N1Y",
+    "revenue": "PcDGGex9-jA", "profit": "DyYbAk1LFEs", "expense": "aYpgA8Lk1TQ",
+    "invoice": "spScdgWY-_c", "forecast": "Wb63zqJ5gnE", "quarter": "q21XvpB7uQU",
+    "margin": "JhevWHCbVyw", "reimburse": "dtkbdE4YKj8", "audit": "XN4T2PVUUgk",
+    "deadline": "jOeh3Lv88xA", "milestone": "2LxJQfP40-o", "deliverable": "6fIxFaOvwHQ",
+    "allocate": "wD1LRb9OeEo", "prioritize": "ETRPjvb0KM0", "stakeholder": "ZT5v0puBjZI",
+    "implement": "gbzcMKTGHqc", "feasible": "6EnTPvPPL6I", "scope": "URnyBZCnlIs",
+    "bottleneck": "Xbh_OGLRfUM", "negotiate": "n95VMLxqM2I", "proposal": "Nd7SpexkoNA",
+    "contract": "Mqc-m8kgxkg", "terms": "alCuJsHfOgc", "leverage": "p8JbzOUwdjg",
+    "compromise": "_XeQ8XEWb4Q", "quote": "Vs6ip7fsld8", "renewal": "wB9iWZKwljw",
+    "clause": "6sl88x150Xs", "sign off": "wNxbeoNUg_4",
+}
 PER_PAGE = 6
 LIMIT_COOLDOWN = 15 * 60  # after a rate-limit answer, don't call Unsplash for this long
 ERROR_COOLDOWN = 5 * 60   # after a failed search, don't retry that word for this long
@@ -219,16 +240,18 @@ def track(word, photo_id):
 
 
 def default_first(word, entry):
-    """Put first a photo that no earlier word already shows by default, so words don't share a picture."""
+    """Put first the hand-picked photo (PREFERRED), or else one no earlier word already shows by default."""
     photos = entry.get("photos") or []
     with cache_lock:
         data = read_cache()
     used = set()
     for w in PHOTO_WORDS:
         cand = (data.get(w) or {}).get("photos") or []
-        pick = next((p for p in cand if p["id"] not in used), cand[0] if cand else None)
         if w == word:
-            pick = next((p for p in photos if p["id"] not in used), None)
+            cand = photos
+        pick = next((p for p in cand if p["id"] == PREFERRED.get(w) and p["id"] not in used), None) \
+            or next((p for p in cand if p["id"] not in used), None)
+        if w == word:
             return ([pick] + [p for p in photos if p is not pick]) if pick else photos
         if pick:
             used.add(pick["id"])
