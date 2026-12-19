@@ -1,0 +1,6 @@
+{
+  "functions": {
+    "api/photos.py": { "includeFiles": "data/unsplash.json" },
+    "api/track.py": { "includeFiles": "data/unsplash.json" }
+  }
+}
