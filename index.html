@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>비즈니스 영단어 50</title>
-<meta name="claude:search" content="비즈니스에서 자주 쓰는 영어 단어 50개를 공부하는 학습 사이트입니다. 플래시카드를 뒤집어 뜻과 예문을 익히고, 단어 목록에서 검색하고, 4지선다 퀴즈로 실력을 확인합니다. 분홍빛 바탕에 신문 그래픽 같은 굵은 서체로 꾸민 단어장, 영어 단어 암기 카드 앱입니다.">
+<meta name="claude:search" content="비즈니스에서 자주 쓰는 영어 단어 50개를 공부하는 학습 사이트입니다. 플래시카드를 뒤집어 뜻과 예문을 익히고 원어민 음성으로 발음과 예문을 듣고, 단어 목록에서 검색하고, 4지선다 퀴즈로 실력을 확인합니다. 분홍빛 바탕에 신문 그래픽 같은 굵은 서체로 꾸민 단어장, 영어 단어 암기 카드 앱입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -145,6 +145,7 @@ footer{color:var(--soft);font-size:14px}
           <button id="prev" aria-label="이전 단어">← 이전</button>
           <button id="next" class="pri" aria-label="다음 단어">다음 →</button>
           <button id="speak">발음 듣기</button>
+          <button id="speakEx">예문 듣기</button>
           <button id="know" class="knowbtn" aria-pressed="false">외웠어요</button>
           <button id="shuffle">섞기</button>
           <span class="count" id="count"></span>
@@ -153,7 +154,10 @@ footer{color:var(--soft);font-size:14px}
       <aside class="side">
         <h2>분야별 진도</h2>
         <ol id="cats"></ol>
-        <p class="keys"><kbd>←</kbd> <kbd>→</kbd> 이동 · <kbd>Space</kbd> 뒤집기 · <kbd>K</kbd> 외웠어요 · <kbd>S</kbd> 발음</p>
+        <p class="keys"><kbd>←</kbd> <kbd>→</kbd> 이동 · <kbd>Space</kbd> 뒤집기 · <kbd>K</kbd> 외웠어요 · <kbd>S</kbd> 발음 · <kbd>E</kbd> 예문</p>
+        <label style="display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px">음성 속도
+          <select id="rate"><option value="1">보통</option><option value="0.8">조금 느리게</option><option value="0.6">느리게</option></select>
+        </label>
         <label style="display:flex;gap:10px;align-items:center;margin-top:14px;font-size:15px">
           <input type="checkbox" id="hideKnown" class="ck"> 외운 단어는 건너뛰기
         </label>
@@ -273,9 +277,18 @@ function card(){
 function rows(){
   const q=$('q').value.trim().toLowerCase(),f=$('filter').value;
   const r=pool().filter(x=>(!q||(x.w+x.m+x.e+x.k).toLowerCase().includes(q))&&(f==='all'||(f==='done')===known.has(x.w)));
-  $('rows').innerHTML=r.length?r.map(x=>`<tr><td class="w">${esc(x.w)}<small>${esc(x.p)} · ${esc(x.c)}</small></td><td>${esc(x.m)}</td><td>${hl(x.e,x.w)}<div class="e2">${esc(x.k)}</div><button class="say" data-say="${esc(x.w)}">발음</button></td><td><input type="checkbox" class="ck" data-k="${esc(x.w)}" aria-label="${esc(x.w)} 외움" ${known.has(x.w)?'checked':''}></td></tr>`).join(''):`<tr><td colspan="4" class="empty">맞는 단어가 없어요.</td></tr>`;
+  $('rows').innerHTML=r.length?r.map(x=>`<tr><td class="w">${esc(x.w)}<small>${esc(x.p)} · ${esc(x.c)}</small></td><td>${esc(x.m)}</td><td>${hl(x.e,x.w)}<div class="e2">${esc(x.k)}</div><button class="say" data-say="${x.id}">발음</button> <button class="say" data-say="${x.id}" data-ex="1">예문</button></td><td><input type="checkbox" class="ck" data-k="${esc(x.w)}" aria-label="${esc(x.w)} 외움" ${known.has(x.w)?'checked':''}></td></tr>`).join(''):`<tr><td colspan="4" class="empty">맞는 단어가 없어요.</td></tr>`;
 }
-function speak(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=.9;speechSynthesis.cancel();speechSynthesis.speak(u)}catch{}}
+const slug=w=>w.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+let rate=+store.get('rate',1),cur=null;
+function tts(t){try{const u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=.9*rate;speechSynthesis.cancel();speechSynthesis.speak(u)}catch{}}
+/* edge-tts MP3s in audio/ (tools/make_audio.py); browser voice if a file can't play */
+function speak(x,ex){
+  try{cur?.pause();speechSynthesis?.cancel()}catch{}
+  const a=new Audio(`audio/${slug(x.w)}${ex?'_ex':''}.mp3`),t=ex?x.e:x.w;let fell=false;
+  const fb=()=>{if(!fell&&cur===a){fell=true;tts(t)}};
+  a.playbackRate=rate;a.onerror=fb;cur=a;a.play().catch(e=>{if(e.name!=='AbortError')fb()});
+}
 
 /* quiz */
 function newQuiz(mode,list){
@@ -291,10 +304,10 @@ function quiz(){
   const it=Q.items[Q.i],x=W[it.id],en=Q.mode==='en';
   b.innerHTML=`<div class="qtop"><span>${Q.i+1} / ${Q.items.length}</span><span>맞힘 ${Q.score}</span></div>
   <div class="bar" style="margin-bottom:20px"><i style="width:${Q.i/Q.items.length*100}%"></i></div>
-  <p class="qw">${esc(en?x.w:x.m)}</p><p class="qs">${en?esc(x.p)+' · 알맞은 뜻을 고르세요':'알맞은 영어 단어를 고르세요'}</p>
+  <p class="qw">${esc(en?x.w:x.m)}${en?` <button class="say" data-say="${x.id}">발음</button>`:''}</p><p class="qs">${en?esc(x.p)+' · 알맞은 뜻을 고르세요':'알맞은 영어 단어를 고르세요'}</p>
   <div class="opts">${it.opts.map((o,n)=>{const y=W[o];let c='';if(Q.picked!=null){if(o===x.id)c='ok';else if(o===Q.picked)c='no'}return `<button data-o="${o}" class="${c}" ${Q.picked!=null?'disabled':''}>${n+1}. ${esc(en?y.m:y.w)}</button>`}).join('')}</div>
   <p class="fb" aria-live="polite">${Q.picked==null?'':Q.picked===x.id?'정답이에요.':'아쉬워요. 정답: '+esc(en?x.m:x.w)}</p>
-  ${Q.picked!=null?`<p class="qs" style="margin:0 0 12px">${esc(x.e)}</p><button class="pri" id="qnext">${Q.i+1<Q.items.length?'다음 문제':'결과 보기'} →</button>`:''}`;
+  ${Q.picked!=null?`<p class="qs" style="margin:0 0 12px">${esc(x.e)} <button class="say" data-say="${x.id}" data-ex="1">예문</button></p><button class="pri" id="qnext">${Q.i+1<Q.items.length?'다음 문제':'결과 보기'} →</button>`:''}`;
   b.querySelector(Q.picked!=null?'#qnext':'.opts button')?.focus({preventScroll:true});
 }
 function pick(o){const Q=S.quiz,x=W[Q.items[Q.i].id];if(Q.picked!=null)return;Q.picked=o;if(o===x.id)Q.score++;else Q.wrong.push(x.id);quiz();save()}
@@ -314,21 +327,23 @@ $('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 $('card').addEventListener('click',()=>{S.flip=!S.flip;card();save()});
 $('prev').addEventListener('click',()=>go(-1));
 $('next').addEventListener('click',()=>go(1));
-$('speak').addEventListener('click',()=>{const d=deck();speak(d[S.pos].w)});
+$('speak').addEventListener('click',()=>speak(deck()[S.pos]));
+$('speakEx').addEventListener('click',()=>speak(deck()[S.pos],true));
+$('rate').value=String(rate);$('rate').addEventListener('change',e=>{rate=+e.target.value;store.set('rate',rate)});
 $('know').addEventListener('click',()=>{const d=deck(),w=d[S.pos].w,was=known.has(w);toggleKnown(w);if(S.hide&&!was){S.flip=false;card()}else card()});
 $('shuffle').addEventListener('click',()=>{S.order=shuffle(W.map(x=>x.id));S.pos=0;S.flip=false;card();save()});
 $('hideKnown').addEventListener('change',e=>{S.hide=e.target.checked;S.pos=0;card();save()});
 $('q').addEventListener('input',rows);$('filter').addEventListener('change',rows);
-$('rows').addEventListener('click',e=>{const s=e.target.closest('[data-say]');if(s)speak(s.dataset.say)});
+$('rows').addEventListener('click',e=>{const s=e.target.closest('[data-say]');if(s)speak(W[+s.dataset.say],!!s.dataset.ex)});
 $('rows').addEventListener('change',e=>{const k=e.target.dataset.k;if(k){toggleKnown(k);card();if($('filter').value!=='all')rows()}});
 $('qbox').addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.mode)newQuiz(t.dataset.mode);else if(t.dataset.o!=null)pick(+t.dataset.o);
+  if(t.dataset.say!=null)speak(W[+t.dataset.say],!!t.dataset.ex);else if(t.dataset.mode)newQuiz(t.dataset.mode);else if(t.dataset.o!=null)pick(+t.dataset.o);
   else if(t.id==='qnext'){S.quiz.i++;S.quiz.picked=null;quiz();save()}
   else if(t.id==='retry')newQuiz(S.quiz.mode,S.quiz.wrong.map(i=>W[i]));
   else if(t.id==='again')newQuiz(S.quiz.mode);
   else if(t.id==='qmenu'){S.quiz=null;quiz();save()}});
 addEventListener('keydown',e=>{if(e.target.matches('input,select,textarea'))return;
-  if(!$('cards').hidden){if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key===' '||e.key==='Enter'){if(e.target.closest('button'))return;e.preventDefault();S.flip=!S.flip;card();save()}else if(e.key==='k'||e.key==='K')$('know').click();else if(e.key==='s'||e.key==='S')$('speak').click()}
+  if(!$('cards').hidden){if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key===' '||e.key==='Enter'){if(e.target.closest('button'))return;e.preventDefault();S.flip=!S.flip;card();save()}else if(e.key==='k'||e.key==='K')$('know').click();else if(e.key==='s'||e.key==='S')$('speak').click();else if(e.key==='e'||e.key==='E')$('speakEx').click()}
   else if(!$('quiz').hidden&&S.quiz&&S.quiz.picked==null&&/^[1-4]$/.test(e.key)){const it=S.quiz.items[S.quiz.i];if(it)pick(it.opts[+e.key-1])}});
 addEventListener('hashchange',route);
 addEventListener('claude:export',e=>e.detail.setRows('#rows',W.map(x=>({'단어':x.w,'품사':x.p,'뜻':x.m,'분야':x.c,'예문':x.e,'해석':x.k,'외움':known.has(x.w)?'예':'아니오'}))));
