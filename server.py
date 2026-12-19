@@ -1,4 +1,4 @@
-"""Local server for the vocabulary site, with Unsplash photos for some words.
+"""Local server for the vocabulary site, with an Unsplash photo for every word.
 
     python server.py            # then open http://127.0.0.1:8000
 
@@ -25,13 +25,63 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CACHE_FILE = ROOT / "cache" / "unsplash.json"
 
-# The words that get photos for now, and what to search Unsplash for.
+# Every word gets a photo; this is what to search Unsplash for.
 PHOTO_WORDS = {
+    # 회의
     "agenda": "meeting agenda",
+    "minutes": "taking meeting notes",
+    "attendee": "conference attendees",
+    "postpone": "calendar schedule change",
+    "adjourn": "meeting ending handshake",
+    "consensus": "team agreement meeting",
     "brainstorm": "team brainstorming whiteboard",
+    "action item": "to do checklist",
+    "wrap up": "closing laptop office",
+    "follow up": "business phone call",
+    # 이메일
+    "attach": "email attachment laptop",
+    "regarding": "writing email laptop",
+    "clarify": "explaining at whiteboard",
+    "acknowledge": "receiving document office",
+    "forward": "sending email",
+    "inquiry": "customer service headset",
+    "prompt": "stopwatch speed",
+    "confirm": "check mark confirmation",
+    "notify": "smartphone notification",
+    "reschedule": "calendar planner",
+    # 재무
     "budget": "budget planning",
+    "revenue": "revenue growth chart",
+    "profit": "profit money",
+    "expense": "expense receipts",
+    "invoice": "invoice paperwork",
+    "forecast": "financial forecast chart",
+    "quarter": "quarterly business report",
+    "margin": "calculator finance",
+    "reimburse": "receipt reimbursement",
+    "audit": "financial audit documents",
+    # 프로젝트
     "deadline": "deadline calendar",
+    "milestone": "milestone road",
+    "deliverable": "project report document",
+    "allocate": "team resource planning",
+    "prioritize": "priority sticky notes",
+    "stakeholder": "business stakeholders meeting",
+    "implement": "team working on plan",
+    "feasible": "feasibility study",
+    "scope": "project plan blueprint",
+    "bottleneck": "traffic jam",
+    # 협상·계약
+    "negotiate": "business negotiation",
+    "proposal": "business proposal presentation",
     "contract": "signing contract",
+    "terms": "reading contract terms",
+    "leverage": "lever balance",
+    "compromise": "business discussion compromise",
+    "quote": "price quote calculator",
+    "renewal": "contract renewal",
+    "clause": "legal document",
+    "sign off": "signing approval document",
 }
 PER_PAGE = 6
 LIMIT_COOLDOWN = 15 * 60  # after a rate-limit answer, don't call Unsplash for this long
@@ -168,11 +218,29 @@ def track(word, photo_id):
     return (200, {"status": "ok"}) if status == 200 else (502, {"status": "error", "http": status})
 
 
-def public(entry):
+def default_first(word, entry):
+    """Put first a photo that no earlier word already shows by default, so words don't share a picture."""
+    photos = entry.get("photos") or []
+    with cache_lock:
+        data = read_cache()
+    used = set()
+    for w in PHOTO_WORDS:
+        cand = (data.get(w) or {}).get("photos") or []
+        pick = next((p for p in cand if p["id"] not in used), cand[0] if cand else None)
+        if w == word:
+            pick = next((p for p in photos if p["id"] not in used), None)
+            return ([pick] + [p for p in photos if p is not pick]) if pick else photos
+        if pick:
+            used.add(pick["id"])
+    return photos
+
+
+def public(entry, word):
     """What the browser gets: no download_location, credit links ready to use."""
     out = {k: v for k, v in entry.items() if k != "photos"}
     if "photos" in entry:
-        out["photos"] = [{k: v for k, v in p.items() if k != "download_location"} for p in entry["photos"]]
+        out["photos"] = [{k: v for k, v in p.items() if k != "download_location"}
+                         for p in default_first(word, entry)]
         out["unsplash"] = with_utm("https://unsplash.com/")
     return out
 
@@ -197,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
             word = urllib.parse.parse_qs(url.query).get("word", [""])[0]
             if word not in PHOTO_WORDS:
                 return self.send(404, {"status": "off"})
-            return self.send(200, public(search(word)))
+            return self.send(200, public(search(word), word))
         name = FILES.get(url.path)
         if not name and re.fullmatch(r"/audio/[a-z0-9-]+(_ex)?\.mp3", url.path):
             name = url.path[1:]

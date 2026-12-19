@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>비즈니스 영단어 50</title>
-<meta name="claude:search" content="비즈니스에서 자주 쓰는 영어 단어 50개를 공부하는 학습 사이트입니다. 플래시카드를 뒤집어 뜻과 예문을 익히고 원어민 음성으로 발음과 예문을 듣고, 일부 단어는 Unsplash 사진과 함께 보며, 단어 목록에서 검색하고, 4지선다 퀴즈로 실력을 확인합니다. 분홍빛 바탕에 신문 그래픽 같은 굵은 서체로 꾸민 단어장, 영어 단어 암기 카드 앱입니다.">
+<meta name="claude:search" content="비즈니스에서 자주 쓰는 영어 단어 50개를 공부하는 학습 사이트입니다. 플래시카드를 뒤집어 뜻과 예문을 익히고 원어민 음성으로 발음과 예문을 듣고, 단어마다 Unsplash 사진과 함께 보며, 단어 목록에서 검색하고, 4지선다 퀴즈로 실력을 확인합니다. 분홍빛 바탕에 신문 그래픽 같은 굵은 서체로 꾸민 단어장, 영어 단어 암기 카드 앱입니다.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -292,7 +292,6 @@ function card(){
   photo(x);
 }
 /* Unsplash photos: server.py holds the key and caches each word's search */
-const PHOTO_WORDS=['agenda','brainstorm','budget','deadline','contract'];
 const photoReq={};let picks=store.get('photo',{}),pickOpen=false;
 const ICON={limited:['<svg viewBox="0 0 24 24"><path d="M6 2h12M6 22h12M7 2c0 6 10 6 10 10S7 16 7 22M17 2c0 6-10 6-10 10s10 4 10 10"/></svg>','사진 검색 한도를 넘었어요. 잠시 뒤에 다시 보여 드릴게요.'],
  fail:['<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9M3 3l18 18"/></svg>','사진을 불러오지 못했어요.']};
@@ -303,7 +302,7 @@ function getPhotos(w){
   return photoReq[w];
 }
 function photo(x){
-  const f=$('ph'),pk=$('picker'),on=PHOTO_WORDS.includes(x.w);
+  const f=$('ph'),pk=$('picker'),on=true;
   $('card').classList.toggle('hasph',on);f.hidden=!on;f.dataset.w=x.w;
   if(!on){pk.hidden=true;pickOpen=false;return}
   getPhotos(x.w).then(d=>{
